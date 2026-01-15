@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Bulk WhatsApp Sender</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #e5ddd5; padding: 40px; text-align: center; }
+        .container { background: white; padding: 30px; border-radius: 10px; display: inline-block; text-align: left; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 400px; }
+        input, textarea { width: 100%; margin-bottom: 15px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; }
+        button { width: 100%; background: #25D366; color: white; border: none; padding: 12px; font-weight: bold; cursor: pointer; border-radius: 5px; }
+        #logs { margin-top: 20px; font-size: 12px; background: #f9f9f9; padding: 10px; height: 150px; overflow-y: auto; border: 1px solid #ddd; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>WhatsApp Bulk</h2>
+        <input type="text" id="sid" placeholder="Twilio Account SID">
+        <input type="password" id="token" placeholder="Twilio Auth Token">
+        <input type="text" id="from" placeholder="From (e.g. whatsapp:+14155238886)">
+        <hr>
+        <label>Upload Excel:</label>
+        <input type="file" id="fileInput" accept=".xlsx, .xls">
+        <textarea id="msg" placeholder="Message... use {name}"></textarea>
+        <button id="sendBtn" onclick="sendMessages()">Launch Campaign</button>
+        <div id="logs">Status logs...</div>
+    </div>
+
+    <script>
+        let contacts = [];
+        document.getElementById('fileInput').onchange = (e) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const data = new Uint8Array(ev.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                contacts = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                alert("Contacts Loaded: " + contacts.length);
+            };
+            reader.readAsArrayBuffer(e.target.files[0]);
+        };
+
+        async function sendMessages() {
+            const btn = document.getElementById('sendBtn');
+            btn.disabled = true;
+            const logDiv = document.getElementById('logs');
+
+            for (let c of contacts) {
+                const name = c.Name || c.name || "User";
+                const phone = c.Phone || c.phone;
+                const body = document.getElementById('msg').value.replace(/{name}/g, name);
+
+                logDiv.innerHTML += `<div>Sending to ${phone}...</div>`;
+
+                try {
+                    const res = await fetch('/api/send', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            sid: document.getElementById('sid').value,
+                            token: document.getElementById('token').value,
+                            from: document.getElementById('from').value,
+                            to: phone,
+                            body: body
+                        })
+                    });
+                    const data = await res.json();
+                    logDiv.innerHTML += `<div>${data.success ? '✅ Sent' : '❌ Error: ' + data.error}</div>`;
+                } catch (err) {
+                    logDiv.innerHTML += `<div>❌ API Error</div>`;
+                }
+            }
+            btn.disabled = false;
+        }
+    </script>
+</body>
+</html>
